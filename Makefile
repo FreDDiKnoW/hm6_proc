@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS = -g -Wall -Wextra -std=gnu99 -pedantic -rdynamic
+CFLAGS = -g -Wall -Wextra -std=gnu99 -pedantic -rdynamic -no-pie
 
 TARGET = home_task_7
 OBJS = main.o list.o getline.o
