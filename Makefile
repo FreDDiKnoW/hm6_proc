@@ -1,27 +1,20 @@
 CC = gcc
-CFLAGS = -g -Wall -Wextra -std=c99 -pedantic
+CFLAGS = -g -Wall -Wextra -std=gnu99 -pedantic -fPIC -Iinclude
+LDFLAGS = -L. -lc_list -Wl,-rpath=.
 
-TARGET = home_task_6
-
-OBJS = main.o list.o getline.o
-
-VALGRIND = valgrind --leak-check=full --show-leak-kinds=all
+TARGET = main
+LIB_NAME = libc_list.so
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
+$(LIB_NAME): src/c_list.c
+    $(CC) $(CFLAGS) -shared -o $@ $^
 
-%.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+$(TARGET): main.o $(LIB_NAME)
+    $(CC) -o $@ main.o $(LDFLAGS)
 
-.PHONY: all run check clean
-
-run: all
-	./$(TARGET)
-
-check: all
-	$(VALGRIND) ./$(TARGET)
+main.o: main.c
+    $(CC) $(CFLAGS) -c main.c -o main.o
 
 clean:
-	rm -f $(TARGET) $(OBJS)
+    rm -f $(TARGET) *.o *.so
