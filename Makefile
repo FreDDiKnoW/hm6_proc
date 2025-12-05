@@ -1,31 +1,20 @@
 CC = gcc
-CFLAGS = -g -Wall -Wextra -std=gnu99 -pedantic -rdynamic -no-pie -Iinclude
+CFLAGS = -g -Wall -Wextra -std=gnu99 -pedantic -fPIC -Iinclude
+LDFLAGS = -L. -lc_list -Wl,-rpath=.
 
-TARGET = home_task_7
-
-OBJS = main.o src/list.o src/getline.o
+TARGET = main
+LIB_NAME = libc_list.so
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
+$(LIB_NAME): src/c_list.c
+    $(CC) $(CFLAGS) -shared -o $@ $^
+
+$(TARGET): main.o $(LIB_NAME)
+    $(CC) -o $@ main.o $(LDFLAGS)
 
 main.o: main.c
-	$(CC) $(CFLAGS) -c main.c -o main.o
-
-src/%.o: src/%.c
-	$(CC) $(CFLAGS) -c $< -o $@
-
-.PHONY: all run check clean crash
-
-run: all
-	./$(TARGET)
-
-check: all
-	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./$(TARGET)
-
-crash: all
-	./$(TARGET) --crash
+    $(CC) $(CFLAGS) -c main.c -o main.o
 
 clean:
-	rm -f $(TARGET) *.o src/*.o *.txt *.log
+    rm -f $(TARGET) *.o *.so

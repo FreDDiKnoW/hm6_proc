@@ -1,145 +1,113 @@
+#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <assert.h>
 #include <unistd.h>
-#include <signal.h>    
-#include <execinfo.h>  
-#include "list.h"
+#include <sys/wait.h>
+#include "c_list.h"
 
-void print_backtrace(void) {
-    void *buffer[10];
-    int size = backtrace(buffer, 10);
-    char **symbols = backtrace_symbols(buffer, size);
+void child_process(int read_fd) {
+    c_list* list = create_list(10);
+    char type;
     
-    FILE* log_file = fopen("backtrace.log", "w");
-    if (log_file) {
-        fprintf(log_file, "Caught signal! Backtrace:\n");
-        for (int i = 0; i < size; i++) {
-            fprintf(log_file, "%s\n", symbols[i]);
-            printf("%s\n", symbols[i]);
+    while (read(read_fd, &type, 1) > 0) {
+        if (type == 'i') {
+            int val;
+            read(read_fd, &val, sizeof(int));
+            append_list(list, "d", val);
+        } else if (type == 'f') {
+            float val;
+            read(read_fd, &val, sizeof(float));
+            append_list(list, "f", val);
+        } else if (type == 's') {
+            int len;
+            read(read_fd, &len, sizeof(int));
+            char buffer[256];
+            read(read_fd, buffer, len);
+            buffer[len] = '\0';
+            append_list(list, "s", buffer);
         }
-        fclose(log_file);
-        printf("Backtrace dumped to backtrace.log\n");
     }
-    free(symbols);
-}
-
-void handle_sigsegv(int sig) {
-    printf("\nCaught signal %d (Segmentation Fault)\n", sig);
-    print_backtrace();
-    _exit(EXIT_FAILURE);
-}
-
-void trigger_crash() {
-    printf("Triggering a crash for demonstration...\n");
-    int *ptr = NULL;
-    *ptr = 42;
-}
-
-
-//Tests
-
-void test_task1_variant2(){
-    printf("\nTask 1:Test, Edge Cases\n");
-
-    c_list* list = create_list(2); //resize
-    assert(list != NULL);
-
-    // 1. Test Empty List Operations
-    printf("[1.1] Testing empty list operations...\n");
-    assert(list->get_size(list) == 0);
-    assert(list->pop(list) == -1); 
-    int dummy = 999;
-    assert(list->find_index(list, &dummy, int_type) == -1);
-
-    // 2. Test Insert & Resize (Stress Test)
-    printf("[1.2] Testing resizing (adding 20 items to capacity 2)...\n");
-    for (int i = 0; i < 20; i++) {
-        list->append(list, &i, int_type);
-    }
-    assert(list->get_size(list) == 20);
-    assert(list->get_capacity(list) >= 20); 
-    int idx_check = 15;
-    int found_idx = list->find_index(list, &idx_check, int_type);
-    assert(found_idx == 15); 
-
-    // 3. Test Find Non-Existent
-    printf("[1.3] Testing finding missing element...\n");
-    int missing = -500;
-    assert(list->find_index(list, &missing, int_type) == -1);
-
-    // 4. Test Insert Out of Bounds
-    printf("[1.4] Testing insert at huge index (should append)...\n");
-    int val_insert = 777;
-    list->insert(list, 1000, &val_insert, int_type); 
     
-    assert(list->get_size(list) == 21);
+    printf("\n[Child] Received all data. List content:\n");
+    print_list(list);
     
-    printf("List operations check passed!\n");
-    list->free(list);
-}
-
-void test_task2_io(){
-    printf("\nTask 2: File I/O Edge Cases\n");
-
-    // 1. Empty List IO
-    printf("[2.1] Saving and loading empty list...\n");
-    c_list* empty_list = create_list(5);
-    const char* empty_file = "test_empty.txt";
-    
-    assert(empty_list->dump_to_file(empty_list, empty_file) == 0);
-    
-    c_list* loaded_empty = create_list_from_file(empty_file);
-    assert(loaded_empty != NULL);
-    assert(loaded_empty->get_size(loaded_empty) == 0);
-    
-    empty_list->free(empty_list);
-    loaded_empty->free(loaded_empty);
-
-    // 2. Non-existent file
-    printf("[2.2] Loading non-existent file...\n");
-    c_list* ghost = create_list_from_file("ghost_file_xyz.txt");
-    assert(ghost == NULL); //NULL
-
-    // 3. Mixed Types IO
-    printf("[2.3] Saving mixed types...\n");
-    c_list* mixed = create_list(5);
-    int i_val = 42;
-    float f_val = 3.14f;
-    char* s_val = "HelloCode";
-
-    mixed->append(mixed, &i_val, int_type);
-    mixed->append(mixed, &f_val, float_type);
-    mixed->append(mixed, s_val, string_type);
-
-    assert(mixed->dump_to_file(mixed, "test_mixed.txt") == 0);
-    
-    c_list* loaded_mixed = create_list_from_file("test_mixed.txt");
-    assert(loaded_mixed != NULL);
-    assert(loaded_mixed->get_size(loaded_mixed) == 3);
-    printf("Loaded mixed list: ");
-    loaded_mixed->print(loaded_mixed);
-
-    mixed->free(mixed);
-    loaded_mixed->free(loaded_mixed);
-    
-    printf("File I/O checks passed!\n");
-}
-
-int main(int argc, char *argv[]) {
-    struct sigaction sa;
-    sa.sa_handler = handle_sigsegv;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0;
-    sigaction(SIGSEGV, &sa, NULL);
-
-    if (argc > 1 && strcmp(argv[1], "--crash") == 0) {
-        trigger_crash();
+    printf("[Child] Testing get_element by index:\n");
+    for(size_t i=0; i<get_list_size(list); i++) {
+        void* el = get_element(list, i);
+        int t = get_element_type(list, i);
+        printf("Index %zu = ", i);
+        if (t == 0) printf("%d\n", *(int*)el);
+        else if (t == 1) printf("%f\n", *(float*)el);
+        else if (t == 2) printf("%s\n", (char*)el);
     }
 
-    test_task1_variant2();
-    test_task2_io();
+    free_list(list);
+    close(read_fd);
+    exit(0);
+}
+
+int main() {
+    int pipe_fd[2];
+    if (pipe(pipe_fd) == -1) {
+        perror("pipe");
+        return 1;
+    }
+
+    pid_t pid = fork(); 
+
+    if (pid == -1) {
+        perror("fork");
+        return 1;
+    }
+
+    if (pid == 0) {
+        // Child process
+        close(pipe_fd[1]); 
+        child_process(pipe_fd[0]);
+    } else {
+        // Parent process
+        close(pipe_fd[0]); 
+        
+        printf("[Parent] Enter data (format: '42', '3.14', 'hello'). Type 'q' to finish:\n");
+        
+        char buffer[256];
+        while (1) {
+            printf("> ");
+            if (!fgets(buffer, sizeof(buffer), stdin)) break;
+            
+            buffer[strcspn(buffer, "\n")] = 0;
+
+            if (strcmp(buffer, "q") == 0) break;
+
+            char* endptr;
+            long i_val = strtol(buffer, &endptr, 10);
+            
+            if (*endptr == '\0') { 
+                char type = 'i';
+                int val = (int)i_val;
+                write(pipe_fd[1], &type, 1);
+                write(pipe_fd[1], &val, sizeof(int));
+            } else {
+                float f_val = strtof(buffer, &endptr);
+                if (*endptr == '\0') { // Це float
+                    char type = 'f';
+                    write(pipe_fd[1], &type, 1);
+                    write(pipe_fd[1], &f_val, sizeof(float));
+                } else { // Це рядок
+                    char type = 's';
+                    int len = strlen(buffer);
+                    write(pipe_fd[1], &type, 1);
+                    write(pipe_fd[1], &len, sizeof(int));
+                    write(pipe_fd[1], buffer, len);
+                }
+            }
+        }
+        
+        printf("[Parent] Finished input. Waiting for child...\n");
+        close(pipe_fd[1]); 
+        wait(NULL); 
+    }
 
     return 0;
 }
