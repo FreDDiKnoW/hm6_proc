@@ -1,27 +1,26 @@
 CC = gcc
-CFLAGS = -g -Wall -Wextra -std=c99 -pedantic
+CFLAGS = -I./include -Wall -Wextra
 
-TARGET = home_task_6
+LIST_APP = test_list_app
+GETLINE_APP = test_getline_app
 
-OBJS = main.o list.o getline.o
+all: test_list test_getline
 
-VALGRIND = valgrind --leak-check=full --show-leak-kinds=all
+test_list:
+	$(CC) $(CFLAGS) src/list.c tests/test_list.c -o $(LIST_APP)
+	@echo "-----------------------------"
+	@echo "Running List Tests..."
+	@./$(LIST_APP)
+	@echo "-----------------------------"
 
-all: $(TARGET)
-
-$(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS)
-
-%.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
-
-.PHONY: all run check clean
-
-run: all
-	./$(TARGET)
-
-check: all
-	$(VALGRIND) ./$(TARGET)
+test_getline:
+	$(CC) $(CFLAGS) src/getline.c tests/test_getline.c -o $(GETLINE_APP)
+	@echo "-----------------------------"
+	@echo "Running Getline Tests..."
+	@./$(GETLINE_APP)
+	@echo "-----------------------------"
 
 clean:
-	rm -f $(TARGET) $(OBJS)
+	rm -f $(LIST_APP) $(GETLINE_APP)
+
+.PHONY: all test_list test_getline clean
